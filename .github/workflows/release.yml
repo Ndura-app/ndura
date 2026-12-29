@@ -1,0 +1,24 @@
+# Puts a finished app file here as a release that nobody sees yet (a draft), after checking that it is exactly the right file.
+name: Prepare a release
+on:
+  workflow_dispatch:
+    inputs:
+      version: { required: true, description: 'such as 1.0' }
+      link: { required: true, description: 'where the finished file is' }
+      sha256: { required: true, description: 'its fingerprint' }
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.version }}
+      LINK: ${{ inputs.link }}
+      SHA: ${{ inputs.sha256 }}
+    steps:
+      - run: |
+          curl -sSfL "$LINK" -o "Ndura-$VERSION.apk"
+          echo "$SHA  Ndura-$VERSION.apk" | sha256sum -c
+          printf 'Ndura %s for Android 7.0 or newer.\n\nSHA-256: `%s`\n' "$VERSION" "$SHA" > notes.md
+          gh release create "v$VERSION" "Ndura-$VERSION.apk" --repo "$GITHUB_REPOSITORY" --draft --title "Ndura $VERSION" --notes-file notes.md
