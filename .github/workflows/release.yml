@@ -1,4 +1,5 @@
-# Puts a finished app file here as a release that nobody sees yet (a draft), after checking that it is exactly the right file.
+# Puts a finished app file here, after checking that it is exactly the right file: a new version as a release that nobody sees
+# yet (a draft), and for a version that is out already the new file in place of the old one.
 name: Prepare a release
 on:
   workflow_dispatch:
@@ -21,4 +22,18 @@ jobs:
           curl -sSfL "$LINK" -o "Ndura-$VERSION.apk"
           echo "$SHA  Ndura-$VERSION.apk" | sha256sum -c
           printf 'Ndura %s for Android 7.0 or newer.\n\nSHA-256: `%s`\n' "$VERSION" "$SHA" > notes.md
-          gh release create "v$VERSION" "Ndura-$VERSION.apk" --repo "$GITHUB_REPOSITORY" --draft --title "Ndura $VERSION" --notes-file notes.md
+          if ! gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create "v$VERSION" "Ndura-$VERSION.apk" --repo "$GITHUB_REPOSITORY" --draft --title "Ndura $VERSION" --notes-file notes.md
+            exit
+          fi
+          # The version is out already: its file is replaced. The new one goes up first, so the download is only away for the moment the names change.
+          assets="repos/$GITHUB_REPOSITORY/releases/assets"
+          id() { gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json assets --jq ".assets[] | select(.name == \"$1\") | .apiUrl | split(\"/\") | last"; }
+          old=$(id "Ndura-$VERSION.apk")
+          mv "Ndura-$VERSION.apk" next.apk
+          gh release upload "v$VERSION" next.apk --repo "$GITHUB_REPOSITORY" --clobber
+          new=$(id next.apk); test -n "$new"
+          if [ -n "$old" ]; then gh api -X PATCH "$assets/$old" -f name=before.apk > /dev/null; fi
+          gh api -X PATCH "$assets/$new" -f name="Ndura-$VERSION.apk" > /dev/null
+          if [ -n "$old" ]; then gh api -X DELETE "$assets/$old"; fi
+          gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
